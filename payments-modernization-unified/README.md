@@ -41,7 +41,7 @@ openapi/
   reporting.yaml
   config.yaml
 data-model/
-  migrations/                          # 001..004.sql
+  migrations/                          # 001..005.sql
 apps/
   reporting-svc/                       # Express, JWKS auth, OpenAPI validator
   config-svc/
@@ -64,17 +64,25 @@ ops/
 docker compose -f infra/docker/docker-compose.dev.yml up -d --build
 
 # 1) Apply DB migrations
-docker exec -it pg psql postgresql://postgres:postgres@localhost:5432/payments \
-  -f /app/data-model/migrations/001_init.sql
-docker exec -it pg psql postgresql://postgres:postgres@localhost:5432/payments \
-  -f /app/data-model/migrations/004_webhook_deliveries.sql
+for migration in 001_init.sql 002_config_snapshots.sql 003_alerts.sql 004_webhook_deliveries.sql 005_dispute_status_enum.sql; do
+  docker exec -it pg psql postgresql://postgres:postgres@localhost:5432/payments \
+    -f "/app/data-model/migrations/${migration}"
+done
 
-# 2) Seed test files into SFTP
+# 2) Install and start reporting API (requires node >= 18)
+pushd apps/reporting-svc
+npm install
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/payments \
+  AUTH_DISABLED=true \
+  npm run dev
+popd
+
+# 3) Seed test files into SFTP
 docker cp ops/vendor-specs/fixtures/settlements_sample.csv sftp:/home/dev/upload/
 docker cp ops/vendor-specs/fixtures/disputes_sample.csv   sftp:/home/dev/upload/
 docker cp ops/vendor-specs/fixtures/config_sample.json    sftp:/home/dev/upload/
 
-# 3) Admin UI -> login with Keycloak
+# 4) Admin UI -> login with Keycloak
 # Keycloak: http://localhost:8080
 # Admin UI: http://localhost:3007 (user: ops / pass: ops)
 ```
