@@ -1,0 +1,258 @@
+openapi: 3.1.0
+info:
+  title: Reporting Service API
+  version: 0.1.0
+  description: |
+    API for querying settlements and disputes processed by the ingestion pipeline.
+servers:
+  - url: http://localhost:3002
+    description: Local development
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    MerchantId:
+      name: merchant_id
+      in: query
+      required: true
+      description: Merchant identifier to scope results.
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number for pagination (1-indexed).
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Number of records to return per page (max 500).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 50
+    DisputeStatus:
+      name: status
+      in: query
+      required: false
+      description: Filter disputes by processing status.
+      schema:
+        type: string
+        enum:
+          - open
+          - under_review
+          - won
+          - lost
+          - written_off
+  schemas:
+    Settlement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        business_date:
+          type: string
+          format: date
+        batch_id:
+          type: string
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        gross_amount:
+          type: string
+          pattern: "^-?\\d+\\.\\d{2}$"
+        fee_amount:
+          type: string
+          pattern: "^-?\\d+\\.\\d{2}$"
+        net_amount:
+          type: string
+          pattern: "^-?\\d+\\.\\d{2}$"
+        status:
+          type: string
+        processor_trace_id:
+          type: string
+          nullable: true
+        processor_file_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - merchant_id
+        - business_date
+        - batch_id
+        - currency
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - created_at
+        - updated_at
+    Dispute:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        case_reference:
+          type: string
+        status:
+          type: string
+        reason_code:
+          type: string
+          nullable: true
+        amount:
+          type: string
+          pattern: "^-?\\d+\\.\\d{2}$"
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        opened_at:
+          type: string
+          format: date-time
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        processor_file_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - merchant_id
+        - case_reference
+        - status
+        - amount
+        - currency
+        - created_at
+        - updated_at
+    PaginatedResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/Settlement'
+              - $ref: '#/components/schemas/Dispute'
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - page
+        - limit
+        - total
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required:
+                  - status
+  /v1/settlements:
+    get:
+      operationId: listSettlements
+      summary: List settlement records
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MerchantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Settlements matching the query
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Settlement'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+  /v1/disputes:
+    get:
+      operationId: listDisputes
+      summary: List dispute records
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MerchantId'
+        - $ref: '#/components/parameters/DisputeStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Disputes matching the query
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Dispute'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
